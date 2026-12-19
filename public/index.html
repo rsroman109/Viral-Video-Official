@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<title>হাসির শর্টস</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+Da+2:wght@600;800&family=Hind+Siliguri:wght@400;500&display=swap">
+<style>
+:root{--bg:#1d1226;--card:#2b1b3a;--ink:#fff6e5;--mute:#b9a6c9;--yellow:#ffd23f;--red:#ff5a4d}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--ink);font:400 15px/1.5 'Hind Siliguri',system-ui,sans-serif;padding:14px 14px 40px}
+h1{font:800 26px 'Baloo Da 2',sans-serif;color:var(--yellow);margin:4px 0 14px}
+.card{background:var(--card);border-radius:14px;overflow:hidden;margin-bottom:14px}
+.thumb{aspect-ratio:16/9;background:#3a2850 center/cover;position:relative}
+.thumb span{position:absolute;right:8px;bottom:8px;background:#000a;padding:1px 7px;border-radius:6px;font-size:12px}
+.body{padding:12px}
+.title{font:600 17px 'Baloo Da 2',sans-serif;margin-bottom:8px}
+.bar{height:6px;background:#432e57;border-radius:3px;margin-bottom:10px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--yellow);transition:width .3s}
+button{width:100%;border:0;border-radius:10px;padding:11px;font:600 16px 'Hind Siliguri',sans-serif;background:var(--yellow);color:#2a1700;cursor:pointer}
+button:focus-visible{outline:3px solid #fff}
+button:disabled{opacity:.6}
+button.play{background:var(--red);color:#fff}
+#overlay{position:fixed;inset:0;background:var(--bg);display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;z-index:9;text-align:center;padding:24px}
+#overlay b{font:800 64px 'Baloo Da 2',sans-serif;color:var(--yellow)}
+#player{position:fixed;inset:0;background:#000;display:none;z-index:10;flex-direction:column}
+#player video{flex:1;width:100%;min-height:0}
+#player button{border-radius:0;background:#222;color:#fff}
+</style>
+</head>
+<body>
+<h1>হাসির শর্টস</h1>
+<main id="list"></main>
+
+<div id="overlay"><p id="ovMsg">বিজ্ঞাপন চলছে</p><b id="ovNum">5</b></div>
+<div id="player"><video id="vid" controls playsinline></video><button id="close">বন্ধ করো</button></div>
+
+<script>
+const tg = window.Telegram.WebApp; tg.ready(); tg.expand();
+const H = { 'x-init-data': tg.initData, 'content-type': 'application/json' };
+const api = (path, opts = {}) => fetch(path, { headers: H, ...opts }).then(r => r.ok ? (r.status === 204 ? null : r.json()) : Promise.reject(r));
+let REQUIRED = 3;
+
+function showAd() {
+  if (typeof window.show_XXXXXX === 'function') return window.show_XXXXXX();
+  return new Promise(done => {
+    const ov = document.getElementById('overlay'), n = document.getElementById('ovNum');
+    let t = 5; n.textContent = t; ov.style.display = 'flex';
+    const id = setInterval(() => {
+      n.textContent = --t;
+      if (t <= 0) { clearInterval(id); ov.style.display = 'none'; done(); }
+    }, 1000);
+  });
+}
+
+async function load() {
+  const data = await api('/api/videos');
+  REQUIRED = data.required;
+  document.getElementById('list').innerHTML = data.videos.map(v => `
+    <article class="card" data-id="${v.id}">
+      <div class="thumb" style="background-image:url('${v.thumb}')"><span>${v.duration}</span></div>
+      <div class="body">
+        <div class="title">${v.title}</div>
+        <div class="bar"><i style="width:${v.watched / REQUIRED * 100}%"></i></div>
+        <button class="${v.watched >= REQUIRED ? 'play' : ''}">
+          ${v.watched >= REQUIRED ? 'ভিডিও দেখো' : `বিজ্ঞাপন দেখে আনলক করো (${v.watched}/${REQUIRED})`}
+        </button>
+      </div>
+    </article>`).join('');
+}
+
+document.getElementById('list').addEventListener('click', async e => {
+  const btn = e.target.closest('button'); if (!btn) return;
+  const id = btn.closest('.card').dataset.id;
+  btn.disabled = true;
+  try {
+    if (btn.classList.contains('play')) {
+      const { url } = await api('/api/video/' + id);
+      const vid = document.getElementById('vid'); vid.src = url;
+      document.getElementById('player').style.display = 'flex'; vid.play();
+    } else {
+      await api('/api/ad/start', { method: 'POST', body: JSON.stringify({ id }) });
+      await showAd();
+      await api('/api/ad/done', { method: 'POST', body: JSON.stringify({ id }) });
+      await load();
+    }
+  } catch { tg.showAlert('কিছু একটা সমস্যা হয়েছে, আবার চেষ্টা করো।'); }
+  btn.disabled = false;
+});
+
+document.getElementById('close').onclick = () => {
+  const vid = document.getElementById('vid'); vid.pause(); vid.removeAttribute('src');
+  document.getElementById('player').style.display = 'none';
+};
+load();
+</script>
+</body>
+</html>
